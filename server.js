@@ -13,7 +13,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Initialize SQLite database
-const db = new sqlite3.Database('./admin/claims.db', (err) => {
+const dbPath = path.join(__dirname, 'admin', 'claims.db');
+const db = new sqlite3.Database(dbPath, (err) => {
     if (err) {
         console.error('Error opening database:', err.message);
     } else {
