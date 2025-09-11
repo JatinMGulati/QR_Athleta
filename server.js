@@ -5,30 +5,29 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const dotenv = require('dotenv');
 const path = require('path');
 const cookieParser = require('cookie-parser');
-const sqlite3 = require('sqlite3').verbose();
+const mongoose = require('mongoose');
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Initialize SQLite database
-const dbPath = path.join(__dirname, 'admin', 'claims.db');
-const db = new sqlite3.Database(dbPath, (err) => {
-    if (err) {
-        console.error('Error opening database:', err.message);
-    } else {
-        db.run(`CREATE TABLE IF NOT EXISTS claims (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT UNIQUE NOT NULL,
-            device_id TEXT UNIQUE NOT NULL
-        )`, (err) => {
-            if (err) {
-                console.error('Error creating table:', err.message);
-            }
-        });
-    }
+// Connect to MongoDB
+mongoose.connect(process.env.MONGO_URI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true
+}).then(() => {
+    console.log('Connected to MongoDB');
+}).catch((err) => {
+    console.error('Error connecting to MongoDB:', err.message);
 });
+
+// Define MongoDB schema and model
+const claimSchema = new mongoose.Schema({
+    email: { type: String, unique: true, required: true },
+    device_id: { type: String, unique: true, required: true }
+});
+const Claim = mongoose.model('Claim', claimSchema);
 
 // Middleware
 app.use(express.json());
@@ -48,24 +47,22 @@ passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     callbackURL: 'https://qr-athleta.vercel.app/auth/google/callback'
-}, (accessToken, refreshToken, profile, done) => {
+}, async (accessToken, refreshToken, profile, done) => {
     const email = profile.emails[0].value;
     const deviceId = profile.id; // Use Google profile ID as device ID
 
-    db.get('SELECT * FROM claims WHERE email = ? OR device_id = ?', [email, deviceId], (err, row) => {
-        if (err) {
-            return done(err);
-        }
-        if (row) {
+    try {
+        const existingClaim = await Claim.findOne({ $or: [{ email }, { device_id: deviceId }] });
+        if (existingClaim) {
             return done(null, false, { message: 'Already claimed.' });
         }
-        db.run('INSERT INTO claims (email, device_id) VALUES (?, ?)', [email, deviceId], (err) => {
-            if (err) {
-                return done(err);
-            }
-            return done(null, profile);
-        });
-    });
+
+        const newClaim = new Claim({ email, device_id: deviceId });
+        await newClaim.save();
+        return done(null, profile);
+    } catch (err) {
+        return done(err);
+    }
 }));
 
 passport.serializeUser((user, done) => {
@@ -94,18 +91,18 @@ app.get('/fail', (req, res) => {
 });
 
 // Admin route to view claims
-app.get('/admin/claims', (req, res) => {
+app.get('/admin/claims', async (req, res) => {
     const adminSecret = req.query.secret;
     if (adminSecret !== process.env.ADMIN_SECRET) {
         return res.status(403).send('Forbidden');
     }
 
-    db.all('SELECT email, device_id FROM claims', [], (err, rows) => {
-        if (err) {
-            return res.status(500).send('Error retrieving claims');
-        }
-        res.json(rows);
-    });
+    try {
+        const claims = await Claim.find({}, 'email device_id');
+        res.json(claims);
+    } catch (err) {
+        res.status(500).send('Error retrieving claims');
+    }
 });
 
 // Start server
