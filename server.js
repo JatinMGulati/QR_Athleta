@@ -47,7 +47,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: 'https://qr-athleta-gnb1.vercel.app/auth/google/callback'
+    callbackURL: 'https://qr-athleta.vercel.app/auth/google/callback'
 }, (accessToken, refreshToken, profile, done) => {
     const email = profile.emails[0].value;
     const deviceId = profile.id; // Use Google profile ID as device ID
@@ -110,5 +110,5 @@ app.get('/admin/claims', (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
-    console.log(`Server running on https://qr-athleta-gnb1.vercel.app`);
+    console.log(`Server running on https://qr-athleta.vercel.app`);
 });
