@@ -109,5 +109,5 @@ app.get('/admin/claims', (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Server running on https://qr-athleta-gnb1.vercel.app`);
 });
