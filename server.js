@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const path = require('path');
 const cookieParser = require('cookie-parser');
 const mongoose = require('mongoose');
+const Claim = require('./models/Claim');
 
 dotenv.config();
 
@@ -94,7 +95,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: 'https://qr-athleta.vercel.app/auth/google/callback'
+    callbackURL: process.env.REDIRECT_URI
 }, async (accessToken, refreshToken, profile, done) => {
     const email = profile.emails[0].value;
     const deviceId = profile.id; // Use Google profile ID as device ID
