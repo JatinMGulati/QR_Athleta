@@ -17,6 +17,7 @@ const PORT = process.env.PORT || 3000;
 async function connectMongo() {
   const primary = process.env.MONGO_URI;
   const fallback = process.env.NON_SRV_MONGO_URI;
+  const dbName = process.env.MONGO_DBNAME;
 
   if (!primary && !fallback) {
     console.error('No MongoDB URI found in environment (MONGO_URI or NON_SRV_MONGO_URI).');
@@ -25,7 +26,8 @@ async function connectMongo() {
 
   const tryConnect = async (uri, label) => {
     try {
-      await mongoose.connect(uri);
+      const options = dbName ? { dbName } : undefined;
+      await mongoose.connect(uri, options);
       console.log(`Connected to MongoDB (${label})`);
       return true;
     } catch (err) {
