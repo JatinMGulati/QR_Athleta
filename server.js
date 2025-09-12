@@ -12,29 +12,72 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI).then(() => {
-    console.log('Connected to MongoDB');
-}).catch((err) => {
-    console.error('Error connecting to MongoDB:', err.message);
-});
+// Connect to MongoDB with fallback and clear logging
+async function connectMongo() {
+  const primary = process.env.MONGO_URI;
+  const fallback = process.env.NON_SRV_MONGO_URI;
 
-// Define MongoDB schema and model
-const claimSchema = new mongoose.Schema({
-    email: { type: String, unique: true, required: true },
-    device_id: { type: String, unique: true, required: true }
+  if (!primary && !fallback) {
+    console.error('No MongoDB URI found in environment (MONGO_URI or NON_SRV_MONGO_URI).');
+    process.exit(1);
+  }
+
+  const tryConnect = async (uri, label) => {
+    try {
+      await mongoose.connect(uri);
+      console.log(`Connected to MongoDB (${label})`);
+      return true;
+    } catch (err) {
+      console.error(`MongoDB (${label}) connect error:`, err.message);
+      return false;
+    }
+  };
+
+  // Try primary (SRV) first
+  if (primary) {
+    const ok = await tryConnect(primary, 'primary');
+    if (ok) return;
+  }
+
+  // Fallback to non-SRV if provided
+  if (fallback) {
+    const ok2 = await tryConnect(fallback, 'fallback-non-srv');
+    if (ok2) return;
+  }
+
+  console.error('All MongoDB connection attempts failed. Exiting.');
+  process.exit(1);
+}
+
+// Basic request logger for small projects
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    console.log(`${req.method} ${req.originalUrl} ${res.statusCode} - ${ms}ms`);
+  });
+  next();
 });
-const Claim = mongoose.model('Claim', claimSchema);
 
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use(session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: true
-}));
+
+// Harden session cookie settings
+const sessionOptions = {
+  secret: process.env.SESSION_SECRET || 'dev-secret',
+  resave: false,
+  saveUninitialized: true,
+  cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production', // true on Vercel (HTTPS)
+    sameSite: 'lax',
+    maxAge: 24 * 60 * 60 * 1000 // 1 day
+  }
+};
+app.use(session(sessionOptions));
+
 app.use(passport.initialize());
 app.use(passport.session());
 
@@ -110,7 +153,22 @@ app.get('/admin/claims', async (req, res) => {
     }
 });
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`Server running on https://qr-athleta.vercel.app`);
+// Start server after DB connection
+connectMongo().then(() => {
+  const server = app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+
+  // Graceful shutdown
+  const shutdown = () => {
+    console.log('Shutting down...');
+    server.close(() => {
+      mongoose.disconnect().finally(() => process.exit(0));
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}).catch(err => {
+  console.error('Fatal error while connecting to MongoDB:', err && err.message ? err.message : err);
+  process.exit(1);
 });
