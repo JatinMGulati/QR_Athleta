@@ -37,7 +37,6 @@ app.use(session({
 }));
 app.use(passport.initialize());
 app.use(passport.session());
-app.use(express.static(path.join(__dirname, 'public')));
 
 // Content Security Policy: allow site assets, images, data URIs and trusted external endpoints (Google OAuth)
 const CSP = "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https:; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com; font-src 'self' data:";
@@ -45,6 +44,8 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', CSP);
   next();
 });
+
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Passport configuration
 passport.use(new GoogleStrategy({
